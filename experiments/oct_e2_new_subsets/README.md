@@ -41,3 +41,34 @@ Use reference=two_stage and method=rt_deleted. Rounded values from the archived 
 | DME | 0.844 | 0.766 | 0.636 |
 | DRUSEN | 0.558 | 0.670 | 0.624 |
 | combined | 0.484 | 0.629 | 0.584 |
+
+## Additivity and error layers
+
+`additivity.py` follows the deleted-row error from the four-vector to the subset score and splits the retrained deleted term into an image-mean part and a residual. Same inputs as E2, CPU only.
+
+```bash
+out=/u/yli103/oct2-pathway2-runs/A/e2_additivity
+SCRIPT=additivity.py bash experiments/oct_e2_new_subsets/submit.sh "$out"
+git rev-parse HEAD > "$out/commit.txt"
+```
+
+For scoring seed *s*, reference seed *t*, new mask *j* and deleted image *i*, *d*(*s*, *j*, *i*) is the retrained change and the score sums *v*(*s*, *i*) · *q*(*j*, *i*) over deleted images.
+
+| Method | Source of *q* |
+| --- | --- |
+| class_margin, image_history | E2 fits on the 32 old masks, seeds 45 to 49 |
+| additive_loo | image mean over the other new masks, seed *s* |
+| additive_other | image mean over the other new masks, seed *u* ≠ *s*, *t* |
+| fixed_other | image mean over the other mask block (random for stratified, stratified for random), seed *u* |
+| additive_in | image mean over all 96 masks, seed *s* |
+| residual_in, residual_loo | rt_deleted minus additive_in, minus additive_loo |
+
+Seeds. stage1_split1 runs the six permutations (*s*, *t*, *u*) of 42 to 44. stage1_shared1 uses *s* = *t* and averages the two choices of *u*. additive_other and fixed_other are not scored in attack_split.
+
+Output `additivity.csv`, filtered by `kind`.
+
+| kind | Content |
+| --- | --- |
+| error | per target, block and layer, pooled over seeds. vector sqrt(Σ‖*q* − *d*‖² / Σ‖*d*‖²) over target-class images. weighted, the same on *v* · *q* and *v* · *d* with *v* the attack-seed mean. subset, sqrt(Σ Var_j of the summed error / Σ Var_j of rt_deleted) |
+| variance_share | Var(additive_in), Var(residual_in), 2 Cov over Var(rt_deleted), after averaging seeds |
+| corr | as in E2, plus `*_minus_history`, `*_minus_class_margin` and `*_rt_minus` paired differences. reference=residual_loo gives the split1 agreement of residual_loo between seeds |
